@@ -1,7 +1,7 @@
 # Jot landing page
 
 A responsive, dependency-free page for Jot. The download links point to the signed
-and notarized Jot 1.0.1 universal build on GitHub Releases. macOS 14 or later is
+and notarized Jot 1.0.2 universal build on GitHub Releases. macOS 14 or later is
 required.
 
 Cloudflare Pages project `jot` serves https://jot.braksa.xyz/.

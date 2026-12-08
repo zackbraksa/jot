@@ -23,7 +23,7 @@ if [[ -n "${CODEX_SESSION_ID:-}" ]]; then
     swift_flags+=(--cache-path .build/cache --config-path .build/config --security-path .build/security)
 fi
 
-swift build "${swift_flags[@]}"
+swift build ${swift_flags[@]+"${swift_flags[@]}"}
 resources="$bundle/Contents/Resources"
 mkdir -p "$bundle/Contents/MacOS" "$resources"
 if ! xcrun actool "$root/Assets/MarginJot.icon" \
@@ -35,7 +35,7 @@ if ! xcrun actool "$root/Assets/MarginJot.icon" \
     swift "$root/script/render_classic_icon.swift" \
         "$root/Assets/PorcelainGlassIcon.png" "$resources/MarginJot.icns"
 fi
-cp "$(swift build "${swift_flags[@]}" --show-bin-path)/$product" "$bundle/Contents/MacOS/$product"
+cp "$(swift build ${swift_flags[@]+"${swift_flags[@]}"} --show-bin-path)/$product" "$bundle/Contents/MacOS/$product"
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

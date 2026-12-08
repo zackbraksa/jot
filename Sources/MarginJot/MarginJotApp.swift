@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Sparkle
 import SwiftUI
 
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSM
     private let popover = NSPopover()
     private let note = Note()
     private let focus = EditorFocus()
+    private var shortcut: GlobalShortcut?
     private let updater: SPUStandardUpdaterController? = {
         let info = Bundle.main.infoDictionary ?? [:]
         guard info["SparkleUpdatesEnabled"] as? Bool == true,
@@ -33,13 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSM
     }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        shortcut = GlobalShortcut { [weak self] in self?.toggleNote() }
         NSApp.mainMenu = makeMainMenu()
         popover.behavior = .transient
         popover.delegate = self
         popover.contentSize = NSSize(width: 340, height: 260)
         popover.contentViewController = NSHostingController(
             rootView: NoteView(note: note, focus: focus, dismiss: { [weak self] in
-                self?.popover.performClose(nil)
+                self?.closeNote()
             })
         )
 
@@ -64,13 +67,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSM
             menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
             return
         }
+        toggleNote()
+    }
+
+    @objc private func toggleNote() {
+        guard let button = statusItem.button else { return }
         if popover.isShown {
-            popover.performClose(button)
+            closeNote()
         } else {
+            NSApp.unhideWithoutActivation()
             NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             focus.makeFirstResponder()
         }
+    }
+
+    // Only for deliberate closes. Clicking elsewhere already moves focus.
+    private func closeNote() {
+        popover.performClose(nil)
+        NSApp.hide(nil)
     }
 
     func popoverDidShow(_ notification: Notification) {
@@ -82,17 +97,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSM
         updater?.checkForUpdates(sender)
     }
 
+    @objc private func toggleLaunchAtLogin(_ sender: NSMenuItem) {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled:
+                try service.unregister()
+                return
+            case .requiresApproval:
+                break
+            default:
+                try service.register()
+            }
+            if service.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } catch {
+            NSApp.activate()
+            NSAlert(error: error).runModal()
+        }
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem.action != #selector(checkForUpdates(_:)) || updater?.updater.canCheckForUpdates == true
+        if menuItem.action == #selector(toggleLaunchAtLogin(_:)) {
+            switch SMAppService.mainApp.status {
+            case .enabled: menuItem.state = .on
+            case .requiresApproval: menuItem.state = .mixed
+            default: menuItem.state = .off
+            }
+        }
+        return menuItem.action != #selector(checkForUpdates(_:)) || updater?.updater.canCheckForUpdates == true
     }
 
     private func makeAppMenu() -> NSMenu {
         let menu = NSMenu()
+        let open = menu.addItem(withTitle: "Open Note", action: #selector(toggleNote), keyEquivalent: "")
+        open.target = self
+        if shortcut != nil {
+            open.keyEquivalent = "j"
+            open.keyEquivalentModifierMask = [.control, .option]
+        }
+        menu.addItem(.separator())
+        let login = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        login.target = self
         if updater != nil {
             let check = menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
             check.target = self
-            menu.addItem(.separator())
         }
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Jot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }

@@ -5,6 +5,7 @@ import SwiftUI
 final class Note: ObservableObject {
     @Published private(set) var storageMessage: String?
     @Published private(set) var text = ""
+    private(set) var canEdit = true
     private let file: URL
 
     init() {
@@ -18,11 +19,14 @@ final class Note: ObservableObject {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             // A first launch starts with a blank note.
         } catch {
-            storageMessage = "Couldn’t load the saved note."
+            // Saving now would replace a note that was never read.
+            canEdit = false
+            storageMessage = "Couldn’t load the saved note. Editing is off to protect it."
         }
     }
 
     func save(_ text: String) {
+        guard canEdit else { return }
         self.text = text
         do {
             try FileManager.default.createDirectory(
@@ -46,7 +50,7 @@ struct NoteView: View {
         VStack(alignment: .leading, spacing: 0) {
             NoteEditor(note: note, focus: focus, dismiss: dismiss)
                 .overlay(alignment: .topLeading) {
-                    if note.text.isEmpty {
+                    if note.text.isEmpty && note.canEdit {
                         Text("Write a note…")
                             .font(.system(size: 14))
                             .foregroundStyle(Color(nsColor: .placeholderTextColor))
@@ -99,6 +103,7 @@ struct NoteEditor: NSViewRepresentable {
 
         let editor = TextView()
         editor.dismiss = dismiss
+        editor.isEditable = note.canEdit
         editor.isRichText = false
         editor.importsGraphics = false
         editor.allowsUndo = true
